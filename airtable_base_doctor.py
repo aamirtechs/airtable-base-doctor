@@ -483,26 +483,45 @@ def parse_csv_text(text, as_of, opts=None):
     return _parse_reader(reader, "<text>", as_of, opts)
 
 
-def parse_csv(path, as_of, opts=None):
+def parse_csv(path, as_of, opts=None, *, encoding=None):
     """Parse an Airtable table CSV export.
 
     Returns (records, findings). Rows with the wrong
     number of fields are reported and skipped, never
-    a crash. A UTF-8 BOM header is handled. The path
-    "-" reads from stdin. The primary field is the
-    first column unless opts names another one.
+    a crash. Files default to UTF-8 with an optional BOM.
+    The path "-" reads from stdin, using its existing text
+    encoding unless an encoding is specified. The primary
+    field is the first column unless opts names another one.
     """
-    if path == "-":
+    if path == "-" and encoding is None:
         reader = csv.reader(sys.stdin)
         return _parse_reader(reader, "stdin", as_of, opts)
+    source = "stdin" if path == "-" else path
+    if encoding is None:
+        encoding = "utf-8-sig"
     try:
-        handle = open(path, newline="",
-                      encoding="utf-8-sig")
+        if path == "-":
+            raw_stdin = getattr(sys.stdin, "buffer", None)
+            if raw_stdin is None:
+                raise ValueError("--encoding requires a binary stdin stream")
+            handle = io.TextIOWrapper(raw_stdin, encoding=encoding,
+                                      newline="")
+        else:
+            handle = open(path, newline="", encoding=encoding)
+    except LookupError as exc:
+        raise ValueError("invalid text encoding %r" % encoding) from exc
     except OSError as exc:
         raise ValueError("cannot read %s: %s" % (path, exc))
-    with handle:
-        reader = csv.reader(handle)
-        return _parse_reader(reader, path, as_of, opts)
+    try:
+        return _parse_reader(csv.reader(handle), source, as_of, opts)
+    except UnicodeError as exc:
+        raise ValueError("cannot decode %s as %r; use --encoding to specify "
+                         "the CSV encoding" % (source, encoding)) from exc
+    finally:
+        if path == "-":
+            handle.detach()
+        else:
+            handle.close()
 
 
 def _parse_reader(reader, source, as_of, opts):
@@ -1107,6 +1126,10 @@ def build_parser():
                         help="Airtable table CSV to audit, "
                         "or - to read from stdin")
     parser.add_argument(
+        "--encoding", metavar="NAME",
+        help="input encoding, for example latin-1 or windows-1252 "
+        "(files default to UTF-8 with optional BOM)")
+    parser.add_argument(
         "--primary", default=None,
         help="name of the primary field column "
         "(default: the first column)")
@@ -1188,7 +1211,7 @@ def main(argv=None):
     })
     try:
         records, findings = parse_csv(args.csv_file, as_of,
-                                      opts)
+                                      opts, encoding=args.encoding)
     except ValueError as exc:
         print("error: %s" % exc, file=sys.stderr)
         return 2

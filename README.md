@@ -94,6 +94,9 @@ python3 airtable_base_doctor.py table.csv --strict
 # The primary field is not the first column
 python3 airtable_base_doctor.py table.csv --primary Name
 
+# Audit a CSV re-saved in Windows-1252
+python3 airtable_base_doctor.py table.csv --encoding windows-1252
+
 # A column blank in 60% of records is worth a warning
 python3 airtable_base_doctor.py table.csv --blank-warn 60
 
@@ -108,6 +111,7 @@ cat table.csv | python3 airtable_base_doctor.py -
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `csv_file` | required | Airtable table CSV path, or `-` for stdin |
+| `--encoding NAME` | UTF-8 with optional BOM for files | Decode the input with a named text encoding such as `latin-1` or `windows-1252`. With `-`, the flag overrides Python's stdin encoding |
 | `--primary NAME` | first column | Name of the primary field column |
 | `--blank-warn PERCENT` | `50` | Warn when a column is blank in at least this percent of records |
 | `--long-text CHARS` | `1000` | Warn when a cell holds more than this many characters |
@@ -318,7 +322,7 @@ The health score is 100 minus (100 times errors plus
 python3 -m unittest discover -s tests
 ```
 
-168 tests, standard library only.
+172 tests, standard library only.
 
 ## License
 

@@ -3,11 +3,13 @@
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -839,6 +841,53 @@ class TestSummaryAndRender(unittest.TestCase):
 
 
 class TestCli(unittest.TestCase):
+    def test_cli_reads_named_csv_encodings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "table.csv"
+            for encoding, name in (("latin-1", "Café"),
+                                   ("windows-1252", "Café – Est")):
+                with self.subTest(encoding=encoding):
+                    path.write_bytes(("Project\n%s\n" % name).encode(encoding))
+                    code, out, err = run_cli([str(path), "--encoding", encoding])
+                    self.assertEqual((code, err), (0, ""))
+                    self.assertIn(name, out)
+
+    def test_cli_default_encoding_keeps_bom_support_and_reports_decode_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "table.csv"
+            path.write_bytes("Project\nCafé\n".encode("utf-8-sig"))
+            code, out, err = run_cli([str(path)])
+            self.assertEqual((code, err), (0, ""))
+            self.assertIn("Primary field: Project", out)
+            self.assertIn("Café", out)
+
+            path.write_bytes("Project\nCafé\n".encode("latin-1"))
+            code, out, err = run_cli([str(path)])
+            self.assertEqual((code, out), (2, ""))
+            self.assertEqual(len(err.splitlines()), 1)
+            self.assertIn("cannot decode", err)
+            self.assertIn("--encoding", err)
+
+    def test_cli_rejects_unknown_and_non_text_encodings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "table.csv"
+            path.write_bytes(b"Project\nExample\n")
+            for encoding in ("no-such-encoding", "base64_codec"):
+                with self.subTest(encoding=encoding):
+                    code, out, err = run_cli([str(path), "--encoding", encoding])
+                    self.assertEqual((code, out), (2, ""))
+                    self.assertEqual(len(err.splitlines()), 1)
+                    self.assertIn("encoding", err)
+                    self.assertIn(encoding, err)
+
+    def test_cli_reads_stdin_in_named_encoding(self):
+        result = subprocess.run(
+            [sys.executable, doctor.__file__, "-", "--encoding", "latin-1"],
+            input="Project\nCafé\n".encode("latin-1"),
+            capture_output=True, check=False)
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
+        self.assertIn("Café", result.stdout.decode("utf-8"))
+
     def test_cli_clean_exit_zero(self):
         path = write_temp(
             "Name,Status\nA,Done\nB,To Do\nC,Done\nD,To Do\n")
