@@ -1,0 +1,11 @@
+Project,Status,Owner Email,Website,Due Date,Budget,Priority
+Apollo Website,In Progress,sara@example.com,https://example.com/apollo,2027-01-10,12000,High
+Beacon App,To Do,tom@example.com,https://example.com/beacon,2027-01-12,8500,Medium
+Comet Branding,In Review,maya@example.com,https://example.com/comet,2027-01-08,4300,Low
+Delta Migration,Done,maya@example.com,https://example.com/delta,2026-12-12,21000,High
+Ember Newsletter,Done,sara@example.com,https://example.com/ember,2026-12-18,2600,Medium
+Falcon Launch,To Do,maya@example.com,https://example.com/falcon,2027-01-05,15750,High
+Garnet Audit,To Do,ana@example.com,https://example.com/garnet,2027-01-15,6200,Low
+Harbor Support,In Progress,tom@example.com,https://example.com/harbor,2026-12-30,9800,Medium
+Iris Release,Done,ana@example.com,https://example.com/iris,2026-12-21,5400,Low
+Juniper Research,To Do,sara@example.com,https://example.com/juniper,2027-01-20,7100,Medium

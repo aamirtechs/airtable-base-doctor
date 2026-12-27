@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "airtable-base-doctor"
+version = "1.0.0"
+description = "Offline auditor for an Airtable table CSV export: duplicate and blank primary values, invalid emails, URLs and dates, text in numeric columns, select case variants and near duplicates, blank and single-value columns, and expired attachment URLs"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+
+[project.scripts]
+airtable-base-doctor = "airtable_base_doctor:main_entry"
+
+[tool.setuptools]
+py-modules = ["airtable_base_doctor"]

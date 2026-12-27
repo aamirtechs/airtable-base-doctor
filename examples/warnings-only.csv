@@ -1,0 +1,13 @@
+Project,Status,Owner Email,Due Date,Budget,Team,Sponsor
+00123,In Progress,sara@example.com,2027-01-10,12000,Core,Acme
+Beacon App,In-Progress,tom@example.com,12/01/2027,8500,Core,
+Comet Branding,Done,maya@example.com,2027-01-08,"$4,300",Core,
+Delta Migration,done,maya@example.com,2027-01-15,21000,Core,Globex
+Ember Newsletter,To Do,sara@example.com,2027-01-18,2600,Core,
+Falcon Launch,To Do,maya@example.com,2045-01-05,15750,Core,
+Garnet Audit,In Progress,ana@example.com,2027-01-15,6200,Core,
+ Harbor Support,To Do,tom@example.com,2027-01-20,9800,Core,Initech
+Iris Release,Done,ana@example.com,2027-01-21,5400,Core,
+Juniper Research,To Do,sara@example.com,2027-01-22,7100,Core,
+Kite Onboarding,In Progress,tom@example.com,2027-01-23,3900,Core,
+Lumen Pricing,To Do,maya@example.com,2027-01-24,11200,Core,

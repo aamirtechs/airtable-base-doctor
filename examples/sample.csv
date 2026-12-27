@@ -1,0 +1,34 @@
+Project,Status,Owner Email,Website,Due Date,Budget,Priority,Notes,Legacy Code,Attachment,Reviewed,Source
+Apollo Website,In Progress,owner1@example.com,https://example.com/p1,2027-01-01,3000,High,Notes for Apollo Website.,,,unchecked,Import
+Beacon App,done,owner2@example.com,https://example.com/p2,2027-01-02,3450,Medium,Notes for Beacon App.,,,checked,Import
+Comet Branding,DONE,owner3@example.com,https://example.com/p3,2027-01-03,3900,Low,Notes for Comet Branding.,,,unchecked,Import
+Delta Migration,In-Progress,owner4@example.com,https://example.com/p4,2027-01-04,4350,High,Notes for Delta Migration.,,,checked,Import
+Ember Newsletter,In Progress,not-an-email,https://example.com/p5,2027-01-05,4800,Medium,Notes for Ember Newsletter.,,,unchecked,Import
+Falcon Launch,To Do,falcon@example,https://example.com/p6,2027-01-06,5250,Low,Notes for Falcon Launch.,,,checked,Import
+Garnet Audit,In Review,owner7@example.com,htp://example.com/garnet,2027-01-07,5700,High,Notes for Garnet Audit.,,,unchecked,Import
+Harbor Support,Done,owner8@example.com,www.harbor,2027-01-08,6150,Medium,Notes for Harbor Support.,,,checked,Import
+Iris Release,In Progress,owner9@example.com,https://example.com/p9,2026-13-45,6600,Low,Notes for Iris Release.,,,unchecked,Import
+Juniper Research,To Do,owner10@example.com,https://example.com/p10,next Friday,7050,High,Notes for Juniper Research.,,,checked,Import
+Kite Onboarding,In Review,owner11@example.com,https://example.com/p11,12/01/2027,7500,Medium,Notes for Kite Onboarding.,,,unchecked,Import
+Lumen Pricing,Done,owner12@example.com,https://example.com/p12,2046-01-05,7950,Low,Notes for Lumen Pricing.,,,checked,Import
+Mango Portal,In Progress,owner13@example.com,https://example.com/p13,1901-03-04,8400,High,Notes for Mango Portal.,,,unchecked,Import
+Nimbus Docs,To Do,owner14@example.com,https://example.com/p14,2027-01-14,"$9,750",Medium,Notes for Nimbus Docs.,,,checked,Import
+Onyx Billing,In Review,owner15@example.com,https://example.com/p15,2027-01-15,about 8000,Low,Notes for Onyx Billing.,,,unchecked,Import
+Pioneer CRM,Done,owner16@example.com,https://example.com/p16,2027-01-16,TBD,High,Notes for Pioneer CRM.,,,checked,Import
+  Quartz Mobile,In Progress,owner17@example.com,https://example.com/p17,2027-01-17,10200,Medium,Notes for Quartz Mobile.,,,unchecked,Import
+River Analytics,To Do,owner18@example.com,https://example.com/p18,2027-01-18,10650,Low,Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. ,,,checked,Import
+Summit Support,In Review,owner19@example.com,https://example.com/p19,2027-01-19,11100,High,Notes for Summit Support.,,brief.pdf (https://dl.airtable.com/.attachments/abc123/brief.pdf),unchecked,Import
+Tundra Store,Done,owner20@example.com,https://example.com/p20,2027-01-20,11550,Medium,Notes for Tundra Store.,,photo.jpg (https://example.com/photo.jpg?X-Amz-Signature=deadbeef&Expires=1700000000),checked,Import
+Umbra Security,In Progress,owner21@example.com,https://example.com/p21,2027-01-21,12000,Low,Notes for Umbra Security.,,,true,Import
+Velvet Studio,To Do,owner22@example.com,https://example.com/p22,2027-01-22,12450,high,Notes for Velvet Studio.,,,checked,Import
+Willow HR,In Review,owner23@example.com,https://example.com/p23,2027-01-23,12900,High ,Notes for Willow HR.,,,unchecked,Import
+Xenon API,Done,owner24@example.com,https://example.com/p24,2027-01-24,13350,Low,Notes for Xenon API.,,,checked,Import
+Atlas Mapping,In Progress,owner25@example.com,https://example.com/p25,2027-01-25,13800,High,Notes for Atlas Mapping.,,,unchecked,Import
+Birch Commerce,To Do,owner26@example.com,https://example.com/p26,2027-01-26,14250,Medium,Notes for Birch Commerce.,,,checked,Import
+Apollo Website,To Do,dup@example.com,https://example.com/dup,2027-02-01,5000,Low,Duplicate primary record.,,,checked,Import
+,To Do,blank@example.com,https://example.com/blank,2027-02-02,5100,Low,Blank primary record.,,,unchecked,Import
+00123,To Do,zero@example.com,https://example.com/zero,2027-02-03,5200,Medium,Leading zero primary.,,,checked,Import
+Untitled,To Do,untitled@example.com,https://example.com/untitled,2027-02-04,5300,Low,Placeholder primary.,,,unchecked,Import
+Apollo Website,In Progress,owner1@example.com,https://example.com/p1,2027-01-01,3000,High,Notes for Apollo Website.,,,unchecked,Import
+,,,,,,,,,,,
+Broken Row,To Do,only-three-fields

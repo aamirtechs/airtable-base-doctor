@@ -1,0 +1,1633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Airtable Base Doctor - AamirTechs</title>
+<style>
+:root{--navy:#0b1f3a;--gold:#d4a72c;--bg:#f6f8fb;--ink:#1c2733;--muted:#5b6b7c;--line:#d9e1ea}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:28px 20px;border-bottom:4px solid var(--gold)}
+header .wrap{max-width:880px;margin:0 auto}
+header h1{margin:0 0 6px;font-size:1.6rem}
+header p{margin:0;color:#c8d4e4}
+main{max-width:880px;margin:24px auto;padding:0 20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(11,31,58,.08)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+.card>label:first-child{margin-top:0}
+textarea{width:100%;min-height:180px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem}
+input[type=text],input[type=number],select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:.95rem;width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:4px}
+.grid label{margin:0 0 6px}
+.checks{display:flex;flex-wrap:wrap;gap:16px;margin-top:10px}
+.checks label{margin:0;font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:.95rem;cursor:pointer}
+button.alt{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+button.gold{background:var(--gold);color:#0b1f3a;font-weight:600}
+pre{background:#0b1f3a;color:#eef3f9;border-radius:8px;padding:16px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;min-height:60px;font-size:.85rem}
+footer{max-width:880px;margin:0 auto 32px;padding:0 20px;color:var(--muted);font-size:.9rem}
+footer a{color:var(--navy)}
+.hint{color:var(--muted);font-size:.85rem;margin-top:6px;font-weight:400}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Airtable Base Doctor</h1><p>Audit an Airtable table CSV export offline: duplicate and blank primary values, invalid emails, URLs and dates, text in numeric columns, select case variants, blank columns, and expired attachment URLs.</p></div></header>
+<main><div class="card">
+<label for="file">Input CSV file</label>
+<input type="file" id="file" accept=".csv,text/csv">
+<label for="input">Or paste the Airtable table CSV export</label>
+<textarea id="input" spellcheck="false" placeholder="Paste an Airtable table CSV export here, drop a CSV file on this box, or load the sample."></textarea>
+<label>Options</label>
+<div class="grid">
+<div><label for="opt-primary">Primary field <span class="hint">(--primary)</span></label><input type="text" id="opt-primary" placeholder="First column"></div>
+<div><label for="opt-format">Output <span class="hint">(--format)</span></label><select id="opt-format"><option value="text">Text</option><option value="json">JSON</option><option value="csv">CSV</option></select></div>
+<div><label for="opt-as-of">As of <span class="hint">(--as-of)</span></label><input type="text" id="opt-as-of" placeholder="YYYY-MM-DD"></div>
+<div><label for="opt-blank-warn">Blank warning % <span class="hint">(--blank-warn)</span></label><input type="text" id="opt-blank-warn" value="50"></div>
+<div><label for="opt-long-text">Long text chars <span class="hint">(--long-text)</span></label><input type="text" id="opt-long-text" value="1000"></div>
+<div><label for="opt-fail-on">Fail on <span class="hint">(--fail-on)</span></label><select id="opt-fail-on"><option value="error">Error</option><option value="warning">Warning</option><option value="never">Never</option></select></div>
+<div><label for="opt-max">Max examples <span class="hint">(--max-examples)</span></label><input type="number" id="opt-max" step="1" value="5"></div>
+</div>
+<div class="checks">
+<label><input type="checkbox" id="opt-json"> JSON (--json)</label>
+<label><input type="checkbox" id="opt-check"> Check (--check)</label>
+<label><input type="checkbox" id="opt-strict"> Strict (--strict)</label>
+<label><input type="checkbox" id="opt-verbose"> Verbose (--verbose)</label>
+</div>
+<div class="row"><button class="gold" id="run" type="button">Run check</button><button class="alt" id="sample" type="button">Load sample</button><button class="alt" id="download" type="button">Download report</button></div>
+<p class="hint">The report matches the CLI output exactly. In the CLI, --json is a shortcut for --format json, while --check, --strict and --fail-on only set the exit code, so they never change the printed report. An empty option field means the CLI default, and an empty as-of date means today. The sample loads with --as-of 2026-12-26 so its numbers match the README.</p>
+<label for="out">Report</label>
+<pre id="out">Your report will appear here.</pre>
+</div></main>
+<footer>
+<p>Built by AamirTechs. <a href="https://aamirtechs.github.io/">All tools</a> | <a href="https://github.com/aamirtechs/airtable-base-doctor">Source</a></p>
+<p>Privacy: this tool runs 100% in your browser, nothing is uploaded.</p>
+</footer>
+<script id="core">
+// Pure logic port of airtable_base_doctor.py. No DOM access
+// in this block.
+var PY_WS_CLASS = "\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+var PY_STRIP_RE = new RegExp("^[" + PY_WS_CLASS + "]+|[" + PY_WS_CLASS + "]+$", "g");
+var PY_WS_RUN_RE = new RegExp("[" + PY_WS_CLASS + "]+", "g");
+function pyStrip(s) { return String(s).replace(PY_STRIP_RE, ""); }
+function pySplitWs(s) {
+  return String(s).split(PY_WS_RUN_RE).filter(function (p) { return p !== ""; });
+}
+function cpLen(s) { return Array.from(String(s)).length; }
+function cpSlice(s, n) { return Array.from(String(s)).slice(0, n).join(""); }
+function cmpPyStr(a, b) {
+  var aa = Array.from(String(a)), bb = Array.from(String(b));
+  var n = Math.min(aa.length, bb.length);
+  for (var i = 0; i < n; i++) {
+    var ca = aa[i].codePointAt(0), cb = bb[i].codePointAt(0);
+    if (ca !== cb) return ca < cb ? -1 : 1;
+  }
+  return aa.length === bb.length ? 0 : (aa.length < bb.length ? -1 : 1);
+}
+function padRightCp(s, width) {
+  s = String(s);
+  var missing = width - cpLen(s);
+  return missing > 0 ? s + " ".repeat(missing) : s;
+}
+function padLeftCp(s, width) {
+  s = String(s);
+  var missing = width - cpLen(s);
+  return missing > 0 ? " ".repeat(missing) + s : s;
+}
+var NON_PRINTABLE_RE = /[\p{C}\p{Z}]/u;
+function hexPad(cp, w) { var h = cp.toString(16); while (h.length < w) h = "0" + h; return h; }
+function pyRepr(s) {
+  s = String(s);
+  var quote = "'";
+  if (s.indexOf("'") >= 0 && s.indexOf('"') < 0) quote = '"';
+  var out = quote;
+  for (const ch of s) {
+    var cp = ch.codePointAt(0);
+    if (ch === quote || ch === "\\") out += "\\" + ch;
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (cp === 0x20 || !NON_PRINTABLE_RE.test(ch)) out += ch;
+    else if (cp < 0x100) out += "\\x" + hexPad(cp, 2);
+    else if (cp < 0x10000) out += "\\u" + hexPad(cp, 4);
+    else out += "\\U" + hexPad(cp, 8);
+  }
+  return out + quote;
+}
+function UsageError(message) { var e = new Error(message); e.isUsageError = true; return e; }
+function pyJsonEscape(s) {
+  var out = '"';
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i), ch = s[i];
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (ch === "\b") out += "\\b";
+    else if (ch === "\f") out += "\\f";
+    else if (c < 0x20 || c > 0x7e) {
+      var hex = c.toString(16);
+      while (hex.length < 4) hex = "0" + hex;
+      out += "\\u" + hex;
+    } else out += ch;
+  }
+  return out + '"';
+}
+function PyFloat(v) { return { __pyFloat: v }; }
+function pyFloatRepr(v) {
+  if (Number.isNaN(v)) return "nan";
+  if (v === Infinity) return "inf";
+  if (v === -Infinity) return "-inf";
+  if (v === 0) return Object.is(v, -0) ? "-0.0" : "0.0";
+  var sign = v < 0 ? "-" : "";
+  var expText = Math.abs(v).toExponential();
+  var ePos = expText.indexOf("e");
+  var mantissa = expText.slice(0, ePos);
+  var exp = parseInt(expText.slice(ePos + 1), 10);
+  var digits = mantissa.replace(".", "");
+  if (exp < -4 || exp >= 16) {
+    var mant = digits.charAt(0) +
+      (digits.length > 1 ? "." + digits.slice(1) : "");
+    var expDigits = String(Math.abs(exp));
+    if (expDigits.length < 2) expDigits = "0" + expDigits;
+    return sign + mant + "e" + (exp < 0 ? "-" : "+") + expDigits;
+  }
+  var intDigits = exp + 1;
+  if (intDigits <= 0)
+    return sign + "0." + "0".repeat(-intDigits) + digits;
+  if (digits.length <= intDigits)
+    return sign + digits + "0".repeat(intDigits - digits.length) + ".0";
+  return sign + digits.slice(0, intDigits) + "." + digits.slice(intDigits);
+}
+function pyJson(value, ind) {
+  var pad = " ".repeat(ind), pad2 = " ".repeat(ind + 2);
+  if (value === null || value === undefined) return "null";
+  if (value === true) return "true";
+  if (value === false) return "false";
+  if (typeof value === "object" && "__pyFloat" in value) {
+    var fv = value.__pyFloat;
+    if (Number.isNaN(fv)) return "NaN";
+    if (fv === Infinity) return "Infinity";
+    if (fv === -Infinity) return "-Infinity";
+    return pyFloatRepr(fv);
+  }
+  if (typeof value === "number" || typeof value === "bigint")
+    return String(value);
+  if (typeof value === "string") return pyJsonEscape(value);
+  if (Array.isArray(value)) {
+    if (!value.length) return "[]";
+    return "[\n" + value.map(function (item) {
+      return pad2 + pyJson(item, ind + 2);
+    }).join(",\n") + "\n" + pad + "]";
+  }
+  var keys = value instanceof Map ? Array.from(value.keys())
+                                  : Object.keys(value);
+  if (!keys.length) return "{}";
+  return "{\n" + keys.map(function (k) {
+    var v = value instanceof Map ? value.get(k) : value[k];
+    return pad2 + pyJsonEscape(k) + ": " + pyJson(v, ind + 2);
+  }).join(",\n") + "\n" + pad + "}";
+}
+
+// Datetimes keep their wall clock parts (what strftime and
+// .date() see) plus epochUs, the instant in microseconds,
+// so timezone offsets compare the way Python compares them.
+function daysFromCivil(y, m, d) {
+  var yy = m <= 2 ? y - 1 : y;
+  var era = Math.floor(yy / 400);
+  var yoe = yy - era * 400;
+  var mp = m > 2 ? m - 3 : m + 9;
+  var doy = Math.floor((153 * mp + 2) / 5) + d - 1;
+  var doe = yoe * 365 + Math.floor(yoe / 4) -
+    Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+function civilFromDays(z) {
+  var zz = z + 719468;
+  var era = Math.floor(zz / 146097);
+  var doe = zz - era * 146097;
+  var yoe = Math.floor((doe - Math.floor(doe / 1460) +
+    Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  var y = yoe + era * 400;
+  var doy = doe - (365 * yoe + Math.floor(yoe / 4) -
+    Math.floor(yoe / 100));
+  var mp = Math.floor((5 * doy + 2) / 153);
+  var d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  var m = mp < 10 ? mp + 3 : mp - 9;
+  return [m <= 2 ? y + 1 : y, m, d];
+}
+function makeDateTime(y, mo, d, h, mi, s, us, offsetUs) {
+  h = h || 0; mi = mi || 0; s = s || 0; us = us || 0;
+  offsetUs = offsetUs || 0;
+  if (y < 1 || y > 9999 || mo < 1 || mo > 12 || d < 1)
+    return null;
+  var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  var dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30,
+             31, 30, 31];
+  if (d > dim[mo - 1]) return null;
+  if (h > 23 || mi > 59 || s > 59 || us > 999999) return null;
+  var days = daysFromCivil(y, mo, d);
+  return { y: y, mo: mo, d: d, h: h, mi: mi, s: s, us: us,
+           days: days,
+           epochUs: ((days * 86400 + h * 3600 + mi * 60 + s) *
+                     1000000 + us) - offsetUs };
+}
+function pad2(n) { return (n < 10 ? "0" : "") + n; }
+function padYear(y) {
+  var t = String(y);
+  while (t.length < 4) t = "0" + t;
+  return t;
+}
+function isoDay(dt) {
+  // Python strftime %Y does not zero pad years under 1000.
+  return dt.y + "-" + pad2(dt.mo) + "-" + pad2(dt.d);
+}
+function fmtDayTime(dt) {
+  return isoDay(dt) + " " + pad2(dt.h) + ":" + pad2(dt.mi);
+}
+function diffDays(a, b) {
+  // Python timedelta.days floors toward negative infinity.
+  return Math.floor((a.epochUs - b.epochUs) / 86400000000);
+}
+function isoCalendarDays(days) {
+  var dow = ((days + 3) % 7 + 7) % 7 + 1;
+  var thursday = days + (4 - dow);
+  var isoYear = civilFromDays(thursday)[0];
+  var jan1 = daysFromCivil(isoYear, 1, 1);
+  var week = Math.floor((thursday - jan1) / 7) + 1;
+  return [isoYear, week];
+}
+
+var MONTHS_SHORT = ["jan", "feb", "mar", "apr", "may", "jun",
+                    "jul", "aug", "sep", "oct", "nov", "dec"];
+var MONTHS_LONG = ["january", "february", "march", "april",
+                   "may", "june", "july", "august",
+                   "september", "october", "november",
+                   "december"];
+var TIMESTAMP_FORMATS = [
+  "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M",
+  "%Y-%m-%d", "%d/%b/%y %I:%M %p", "%d/%b/%Y %I:%M %p",
+  "%d/%b/%y %H:%M", "%d/%b/%Y %H:%M", "%d/%b/%y", "%d/%b/%Y",
+  "%d %b %Y %H:%M", "%d %b %Y", "%b %d %Y %I:%M %p",
+  "%b %d %Y %H:%M", "%b %d %Y", "%B %d %Y %I:%M %p",
+  "%B %d %Y", "%d %B %Y", "%Y/%m/%d %H:%M", "%Y/%m/%d",
+  "%d/%m/%Y %H:%M", "%m/%d/%Y %H:%M", "%d/%m/%Y", "%m/%d/%Y",
+  "%d-%m-%Y", "%m-%d-%Y", "%d.%m.%Y", "%Y.%m.%d"
+];
+
+function parseIsoTime(rest) {
+  // Time part after the date separator, with an optional
+  // timezone offset. Returns null when it does not parse.
+  var m = /^(\d{2})(?::(\d{2})(?::(\d{2}))?|(\d{2})(\d{2})?)?(?:[.,](\d+))?(.*)$/
+    .exec(rest);
+  if (!m) return null;
+  var h = parseInt(m[1], 10);
+  var mi = m[2] !== undefined ? parseInt(m[2], 10)
+         : (m[4] !== undefined ? parseInt(m[4], 10) : 0);
+  var hasMinute = m[2] !== undefined || m[4] !== undefined;
+  var s = m[3] !== undefined ? parseInt(m[3], 10)
+        : (m[5] !== undefined ? parseInt(m[5], 10) : 0);
+  var hasSecond = m[3] !== undefined || m[5] !== undefined;
+  var us = 0;
+  if (m[6] !== undefined) {
+    var frac = m[6];
+    if (hasSecond) {
+      us = parseInt((frac + "000000").slice(0, 6), 10);
+    } else {
+      var unitUs = hasMinute ? 60000000 : 3600000000;
+      var extra = Math.floor(
+        parseInt(frac.slice(0, 9), 10) * unitUs /
+        Math.pow(10, Math.min(frac.length, 9)));
+      if (hasMinute) { s = Math.floor(extra / 1000000); us = extra % 1000000; }
+      else {
+        mi = Math.floor(extra / 60000000);
+        var rem = extra % 60000000;
+        s = Math.floor(rem / 1000000); us = rem % 1000000;
+      }
+    }
+  }
+  var tz = m[7];
+  var offsetUs = 0;
+  if (tz !== "") {
+    var tm = /^([+-])(\d{2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?|(\d{2})(\d{2})?)?$/
+      .exec(tz);
+    if (!tm) return null;
+    var oh = parseInt(tm[2], 10);
+    var om = tm[3] !== undefined ? parseInt(tm[3], 10)
+           : (tm[6] !== undefined ? parseInt(tm[6], 10) : 0);
+    var os = tm[4] !== undefined ? parseInt(tm[4], 10)
+           : (tm[7] !== undefined ? parseInt(tm[7], 10) : 0);
+    var ous = tm[5] !== undefined
+      ? parseInt((tm[5] + "000000").slice(0, 6), 10) : 0;
+    var totalUs = ((oh * 3600 + om * 60 + os) * 1000000) + ous;
+    if (totalUs >= 86400000000) return null;
+    offsetUs = tm[1] === "-" ? -totalUs : totalUs;
+  }
+  return [h, mi, s, us, offsetUs];
+}
+
+function parseIsoDatetime(text) {
+  var m = /^(\d{4})-?W(\d{2})-?(\d)([\s\S]*)$/.exec(text);
+  if (m) {
+    var wy = parseInt(m[1], 10), week = parseInt(m[2], 10);
+    var wdow = parseInt(m[3], 10);
+    if (week < 1 || week > 53 || wdow < 1 || wdow > 7)
+      return null;
+    var jan4 = daysFromCivil(wy, 1, 4);
+    var jan4Dow = ((jan4 + 3) % 7 + 7) % 7;
+    var days = jan4 - jan4Dow + (week - 1) * 7 + (wdow - 1);
+    var cal = isoCalendarDays(days);
+    if (cal[0] !== wy || cal[1] !== week) return null;
+    var ymd = civilFromDays(days);
+    return finishIso(ymd[0], ymd[1], ymd[2], m[4]);
+  }
+  m = /^(\d{4})(?:-(\d{2})-(\d{2})|(\d{2})(\d{2}))([\s\S]*)$/
+    .exec(text);
+  if (!m) return null;
+  var y = parseInt(m[1], 10);
+  var mo = parseInt(m[2] !== undefined ? m[2] : m[4], 10);
+  var d = parseInt(m[3] !== undefined ? m[3] : m[5], 10);
+  return finishIso(y, mo, d, m[6]);
+}
+function finishIso(y, mo, d, rest) {
+  if (rest === "") return makeDateTime(y, mo, d, 0, 0, 0, 0, 0);
+  // Python fromisoformat accepts any single separator
+  // character between the date and the time.
+  var time = parseIsoTime(rest.slice(1));
+  if (time === null) return null;
+  return makeDateTime(y, mo, d, time[0], time[1], time[2],
+                      time[3], time[4]);
+}
+
+function strptimePattern(fmt) {
+  var pattern = "^", fields = [];
+  for (var i = 0; i < fmt.length; i++) {
+    var ch = fmt[i];
+    if (ch === "%" && i + 1 < fmt.length) {
+      var code = fmt[++i];
+      fields.push(code);
+      if (code === "Y") pattern += "(\\d{4})";
+      else if (code === "y") pattern += "(\\d{1,2})";
+      else if (code === "b") pattern += "(" + MONTHS_SHORT.join("|") + ")";
+      else if (code === "B") pattern += "(" + MONTHS_LONG.join("|") + ")";
+      else if (code === "p") pattern += "(am|pm)";
+      else pattern += "(\\d{1,2})";
+    } else if (ch === " ") {
+      pattern += "[" + PY_WS_CLASS + "]+";
+    } else {
+      pattern += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  return [new RegExp(pattern + "$", "i"), fields];
+}
+var STRPTIME_PATTERNS = TIMESTAMP_FORMATS.map(strptimePattern);
+
+function tryStrptime(text) {
+  for (var i = 0; i < STRPTIME_PATTERNS.length; i++) {
+    var m = STRPTIME_PATTERNS[i][0].exec(text);
+    if (!m) continue;
+    var fields = STRPTIME_PATTERNS[i][1];
+    var y = 1900, mo = 1, d = 1, h = 0, mi = 0, s = 0;
+    var hour12 = null, ampm = null, valid = true;
+    for (var j = 0; j < fields.length; j++) {
+      var value = m[j + 1], code = fields[j];
+      if (code === "Y") y = parseInt(value, 10);
+      else if (code === "y") {
+        var yy = parseInt(value, 10);
+        y = yy <= 68 ? 2000 + yy : 1900 + yy;
+      } else if (code === "m") mo = parseInt(value, 10);
+      else if (code === "d") d = parseInt(value, 10);
+      else if (code === "b")
+        mo = MONTHS_SHORT.indexOf(value.toLowerCase()) + 1;
+      else if (code === "B")
+        mo = MONTHS_LONG.indexOf(value.toLowerCase()) + 1;
+      else if (code === "H") h = parseInt(value, 10);
+      else if (code === "I") hour12 = parseInt(value, 10);
+      else if (code === "M") mi = parseInt(value, 10);
+      else if (code === "S") s = parseInt(value, 10);
+      else if (code === "p") ampm = value.toLowerCase();
+    }
+    if (hour12 !== null) {
+      if (hour12 < 1 || hour12 > 12) valid = false;
+      else if (ampm === "pm") h = hour12 === 12 ? 12 : hour12 + 12;
+      else h = hour12 === 12 ? 0 : hour12;
+    }
+    if (!valid) continue;
+    var parsed = makeDateTime(y, mo, d, h, mi, s, 0, 0);
+    if (parsed !== null) return parsed;
+  }
+  return null;
+}
+
+function parseTimestamp(text) {
+  if (text === null || text === undefined) return null;
+  text = pyStrip(text);
+  if (!text) return null;
+  var candidate = pySplitWs(text.replace(/,/g, " ")).join(" ");
+  var isoCandidate = text;
+  if (/[Zz]$/.test(isoCandidate))
+    isoCandidate = isoCandidate.slice(0, -1) + "+00:00";
+  var parsed = parseIsoDatetime(isoCandidate);
+  if (parsed !== null) return parsed;
+  return tryStrptime(candidate);
+}
+var DIGIT_BLOCKS = [0x0660, 0x06F0, 0x07C0, 0x0966, 0x09E6,
+  0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6, 0x0D66,
+  0x0DE6, 0x0E50, 0x0ED0, 0x0F20, 0x1040, 0x1090, 0x17E0,
+  0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0,
+  0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0,
+  0xAA50, 0xABF0, 0xFF10];
+function asciiDigits(text) {
+  return Array.from(text).map(function (ch) {
+    var cp = ch.codePointAt(0);
+    for (var i = 0; i < DIGIT_BLOCKS.length; i++) {
+      var d = cp - DIGIT_BLOCKS[i];
+      if (d >= 0 && d <= 9) return String(d);
+    }
+    return ch;
+  }).join("");
+}
+var PY_FLOAT_RE = /^[+-]?(?:(?:\d(?:_?\d)*)(?:\.(?:\d(?:_?\d)*)?)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?$/;
+function pyFloatValue(cleaned) {
+  // Python float() on an already stripped, lowercased,
+  // comma-free, ASCII-digit string, or null.
+  if (/^[+-]?(?:inf(?:inity)?)$/.test(cleaned))
+    return cleaned.charAt(0) === "-" ? -Infinity : Infinity;
+  if (/^[+-]?nan$/.test(cleaned)) return NaN;
+  if (!PY_FLOAT_RE.test(cleaned)) return null;
+  return Number(cleaned.replace(/_/g, ""));
+}
+// Exact round-half-even of a finite double to a fixed
+// number of decimal places, the way Python round() and
+// the %.Nf format round the exact binary value. Returns
+// the decimal text without a sign.
+function roundHalfEvenText(value, places) {
+  var view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, Math.abs(value));
+  var bits = view.getBigUint64(0);
+  var expBits = Number((bits >> 52n) & 0x7ffn);
+  var mantissa = bits & ((1n << 52n) - 1n);
+  var significand, exponent;
+  if (expBits === 0) {
+    significand = mantissa;
+    exponent = -1074;
+  } else {
+    significand = mantissa | (1n << 52n);
+    exponent = expBits - 1075;
+  }
+  var numerator = significand * (10n ** BigInt(places));
+  var denominator = 1n;
+  if (exponent >= 0) numerator <<= BigInt(exponent);
+  else denominator <<= BigInt(-exponent);
+  var quotient = numerator / denominator;
+  var remainder = numerator % denominator;
+  var twice = remainder * 2n;
+  if (twice > denominator ||
+      (twice === denominator && (quotient & 1n) === 1n))
+    quotient += 1n;
+  var digits = quotient.toString();
+  if (places === 0) return digits;
+  while (digits.length <= places) digits = "0" + digits;
+  return digits.slice(0, digits.length - places) + "." +
+    digits.slice(digits.length - places);
+}
+// Python csv.reader with newline='': a bare CR, a CRLF and
+// an LF all end a record outside quotes, a blank line is an
+// empty row, and a field past the 131072 character limit is
+// fatal.
+function parseCsvRows(text) {
+  var rows = [], pos = 0;
+  while (pos < text.length) {
+    var record = parseNextRecord(text, pos);
+    rows.push(record.cells);
+    pos = record.nextPos;
+  }
+  return rows;
+}
+function parseNextRecord(text, pos) {
+  var row = [], field = "", fieldCp = 0;
+  var state = 0, touched = false;
+  function append(ch) {
+    field += ch;
+    var code = ch.charCodeAt(0);
+    if (code < 0xDC00 || code > 0xDFFF) fieldCp++;
+    if (fieldCp > 131072)
+      throw UsageError("<text> is not a readable CSV file: " +
+        "field larger than field limit (131072)");
+  }
+  function endField() { row.push(field); field = ""; fieldCp = 0; }
+  function finish(nextPos) {
+    if (!touched && row.length === 0 && field === "")
+      return { cells: [], nextPos: nextPos };
+    endField();
+    return { cells: row, nextPos: nextPos };
+  }
+  for (var i = pos; i < text.length; i++) {
+    var ch = text[i];
+    if (state === 2) {
+      if (ch === '"') state = 3; else append(ch);
+      continue;
+    }
+    if (state === 3) {
+      if (ch === '"') { append('"'); state = 2; continue; }
+      state = 1;
+    }
+    if (ch === ",") {
+      endField(); state = 0; touched = true; continue;
+    }
+    if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && i + 1 < text.length &&
+          text[i + 1] === "\n")
+        return finish(i + 2);
+      return finish(i + 1);
+    }
+    if (state === 0 && ch === '"') {
+      state = 2; touched = true; continue;
+    }
+    append(ch); state = 1; touched = true;
+  }
+  return finish(text.length);
+}
+
+var VERSION = "1.0.0";
+var DEFAULT_BLANK_WARN = 50;
+var DEFAULT_LONG_TEXT = 1000;
+var DEFAULT_MAX_EXAMPLES = 5;
+var FAR_FUTURE_DAYS = 3650;
+var FAR_PAST_YEAR = 1950;
+var SELECT_MAX_DISTINCT = 12;
+var SELECT_MAX_SHARE = 0.5;
+var SELECT_MAX_LENGTH = 60;
+var PLACEHOLDER_PRIMARY = ["", "untitled", "untitledrecord",
+  "none", "na", "test", "testing", "tbd", "newrecord",
+  "record", "placeholder", "xxx"];
+var TRUE_WORDS = ["true", "yes", "y", "1", "checked", "x"];
+var FALSE_WORDS = ["false", "no", "n", "0", "unchecked"];
+var EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+var PLAIN_NUMBER_RE = /^[+-]?(\p{Nd}+(\.\p{Nd}+)?|\.\p{Nd}+)$/u;
+var FORMATTED_NUMBER_RE = /^\(?[$€£¥]?\s*[+-]?\p{Nd}{1,3}(,\p{Nd}{3})+(\.\p{Nd}+)?\)?%?$/u;
+var FORMATTED_NUMBER_RE2 = /^\(?[$€£¥]\s*[+-]?\p{Nd}+(\.\p{Nd}+)?\)?%?$/u;
+var FORMATTED_NUMBER_RE3 = /^\(?[+-]?\p{Nd}+(\.\p{Nd}+)?%\)?$/u;
+var LEADING_ZERO_RE = /^0\p{Nd}+$/u;
+var DATE_SHAPED_RE = new RegExp(
+  "^\\p{Nd}{1,4}[-/.]\\p{Nd}{1,2}[-/.]\\p{Nd}{1,4}" +
+  "([ T]\\p{Nd}{1,2}:\\p{Nd}{2}(:\\p{Nd}{2})?)?$" +
+  "|^\\p{Nd}{1,2}[- ]?[A-Za-z]{3,9}[- ,]+\\p{Nd}{2,4}$" +
+  "|^[A-Za-z]{3,9}[- ]+\\p{Nd}{1,2},?\\s+\\p{Nd}{2,4}$" +
+  "|^\\p{Nd}{4}-\\p{Nd}{2}-\\p{Nd}{2}T\\p{Nd}{2}:\\p{Nd}{2}", "u");
+var MONTH_WORDS = ["jan", "feb", "mar", "apr", "may", "jun",
+  "jul", "aug", "sep", "oct", "nov", "dec", "january",
+  "february", "march", "april", "june", "july", "august",
+  "september", "october", "november", "december"];
+var ATTACHMENT_URL_RE = new RegExp(
+  "\\((https?://[^)" + PY_WS_CLASS + "]+)\\)", "g");
+var SKIPPED_BY_TYPE = [
+  ["email", "invalid email checks (no email-shaped column)"],
+  ["url", "broken URL checks (no URL-shaped column)"],
+  ["date", "invalid and far-off date checks " +
+           "(no date-shaped column)"],
+  ["number", "text-in-numeric-column checks " +
+             "(no numeric column)"],
+  ["select", "select case and near-duplicate checks " +
+             "(no select-like column)"],
+  ["attachment", "expired attachment URL checks " +
+                 "(no attachment column)"]
+];
+
+function pyRoundInt(value) {
+  var text = roundHalfEvenText(value, 0);
+  return value < 0 || Object.is(value, -0)
+    ? -Number(text) : Number(text);
+}
+function normalizeHeader(name) {
+  var cleaned = pyStrip(name).toLowerCase()
+    .replace(/^\ufeff+/, "");
+  cleaned = cleaned.replace(/[_()\/:.-]/g, " ");
+  return pySplitWs(cleaned).join(" ");
+}
+var ALNUM_RE = /[\p{L}\p{N}]/u;
+function normalizeValue(text) {
+  if (text === null || text === undefined) return "";
+  return Array.from(pyStrip(text).toLowerCase())
+    .filter(function (ch) { return ALNUM_RE.test(ch); })
+    .join("");
+}
+function isValidEmail(text) {
+  return EMAIL_RE.test(pyStrip(text));
+}
+function parseUrl(text) {
+  var cleaned = String(text).replace(/[\t\r\n]/g, "");
+  cleaned = cleaned.replace(/^[\x00-\x20]+/, "");
+  var scheme = "", rest = cleaned;
+  var m = /^([A-Za-z][A-Za-z0-9+.-]*):([\s\S]*)$/.exec(cleaned);
+  if (m) { scheme = m[1].toLowerCase(); rest = m[2]; }
+  var netloc = "";
+  if (rest.slice(0, 2) === "//") {
+    var after = rest.slice(2);
+    var end = after.length;
+    ["/", "?", "#"].forEach(function (ch) {
+      var idx = after.indexOf(ch);
+      if (idx >= 0 && idx < end) end = idx;
+    });
+    netloc = after.slice(0, end);
+    rest = after.slice(end);
+  }
+  var hash = rest.indexOf("#");
+  if (hash >= 0) rest = rest.slice(0, hash);
+  var query = "";
+  var q = rest.indexOf("?");
+  if (q >= 0) query = rest.slice(q + 1);
+  return { scheme: scheme, netloc: netloc, query: query };
+}
+function isValidUrl(text) {
+  var cleaned = pyStrip(text);
+  if (!cleaned || cleaned.indexOf(" ") >= 0) return false;
+  var parsed = parseUrl(cleaned);
+  if (parsed.scheme !== "http" && parsed.scheme !== "https")
+    return false;
+  var host = parsed.netloc.split("@").pop().split(":")[0];
+  if (host.indexOf(".") < 0) return false;
+  var tld = host.split(".").pop();
+  return cpLen(tld) >= 2 && /^\p{L}+$/u.test(tld);
+}
+function looksLikeUrl(text) {
+  var cleaned = pyStrip(text).toLowerCase();
+  return cleaned.indexOf("://") >= 0 ||
+    cleaned.slice(0, 4) === "www." ||
+    cleaned.slice(0, 4) === "http" ||
+    cleaned.slice(0, 4) === "ftp." ||
+    /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/.test(cleaned);
+}
+function looksLikeDate(text) {
+  var cleaned = pyStrip(text);
+  if (DATE_SHAPED_RE.test(cleaned)) return true;
+  var lowered = cleaned.toLowerCase();
+  var hasMonth = MONTH_WORDS.some(function (word) {
+    return lowered.indexOf(word) >= 0;
+  });
+  return hasMonth && /[\p{Nd}\p{No}]/u.test(cleaned);
+}
+function dateFormatFamily(text) {
+  var cleaned = pyStrip(text);
+  if (/^\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2}/u.test(cleaned))
+    return "ISO (YYYY-MM-DD)";
+  if (cleaned.indexOf("/") >= 0)
+    return "slash (D/M/YYYY or M/D/YYYY)";
+  if (/^\p{Nd}{1,2}\.\p{Nd}{1,2}\.\p{Nd}{2,4}/u.test(cleaned) ||
+      /^\p{Nd}{4}\.\p{Nd}{1,2}\.\p{Nd}{1,2}/u.test(cleaned))
+    return "dotted";
+  var lowered = cleaned.toLowerCase();
+  if (MONTH_WORDS.some(function (w) {
+        return lowered.indexOf(w) >= 0; }))
+    return "month name";
+  if (/^\p{Nd}{1,2}-\p{Nd}{1,2}-\p{Nd}{2,4}/u.test(cleaned))
+    return "dashed (D-M-YYYY or M-D-YYYY)";
+  return "other";
+}
+function isPlainNumber(text) {
+  return PLAIN_NUMBER_RE.test(pyStrip(text));
+}
+function isFormattedNumber(text) {
+  var cleaned = pyStrip(text);
+  if (isPlainNumber(cleaned)) return false;
+  return FORMATTED_NUMBER_RE.test(cleaned) ||
+    FORMATTED_NUMBER_RE2.test(cleaned) ||
+    FORMATTED_NUMBER_RE3.test(cleaned);
+}
+function parseCheckbox(text) {
+  var cleaned = pyStrip(text).toLowerCase();
+  if (TRUE_WORDS.indexOf(cleaned) >= 0) return true;
+  if (FALSE_WORDS.indexOf(cleaned) >= 0) return false;
+  return null;
+}
+function attachmentUrls(text) {
+  var urls = [], m;
+  ATTACHMENT_URL_RE.lastIndex = 0;
+  var value = text || "";
+  while ((m = ATTACHMENT_URL_RE.exec(value)) !== null)
+    urls.push(m[1]);
+  return urls;
+}
+function unquotePlus(text) {
+  var spaced = text.replace(/\+/g, " ");
+  try {
+    return decodeURIComponent(spaced);
+  } catch (e) {
+    return spaced.replace(/%([0-9A-Fa-f]{2})/g,
+      function (whole, hex) {
+        return String.fromCharCode(parseInt(hex, 16));
+      });
+  }
+}
+function parseQuery(query) {
+  var params = new Map();
+  if (!query) return params;
+  query.split("&").forEach(function (part) {
+    if (!part) return;
+    var eq = part.indexOf("=");
+    var name, value;
+    if (eq >= 0) {
+      name = part.slice(0, eq);
+      value = part.slice(eq + 1);
+    } else {
+      name = part;
+      value = "";
+    }
+    if (!value) return;
+    name = unquotePlus(name);
+    value = unquotePlus(value);
+    if (!params.has(name)) params.set(name, []);
+    params.get(name).push(value);
+  });
+  return params;
+}
+function signedUrlExpired(url, asOf) {
+  var parsed = parseUrl(url);
+  var params = parseQuery(parsed.query);
+  var keys = ["Expires", "expires", "expiry", "exp"];
+  for (var i = 0; i < keys.length; i++) {
+    var values = params.get(keys[i]) || [];
+    for (var j = 0; j < values.length; j++) {
+      var raw = asciiDigits(pyStrip(values[j]).toLowerCase());
+      var num = pyFloatValue(raw);
+      if (num === null || Number.isNaN(num)) continue;
+      if (!Number.isFinite(num))
+        throw new Error(
+          "cannot convert float infinity to integer");
+      var stamp = Math.trunc(num);
+      if (stamp < -62135596800 || stamp > 253402300799)
+        throw new Error("timestamp out of range");
+      if (stamp * 1000000 < asOf.epochUs) return true;
+    }
+  }
+  if (parsed.netloc.toLowerCase().indexOf("airtable") >= 0)
+    return true;
+  var signatureKeys = ["x-amz-signature", "signature", "sig",
+                       "token", "x-goog-signature"];
+  var lowered = new Set();
+  params.forEach(function (value, key) {
+    lowered.add(key.toLowerCase());
+  });
+  return signatureKeys.some(function (key) {
+    return lowered.has(key);
+  });
+}
+function valueShape(text) {
+  var cleaned = pyStrip(text);
+  if (!cleaned) return "blank";
+  if (attachmentUrls(cleaned).length) return "attachment";
+  if (cleaned.indexOf("@") >= 0 &&
+      cleaned.indexOf(" ") < 0) return "email";
+  if (isPlainNumber(cleaned) ||
+      isFormattedNumber(cleaned)) return "number";
+  if (looksLikeDate(cleaned)) return "date";
+  if (looksLikeUrl(cleaned)) return "url";
+  if (parseCheckbox(cleaned) !== null) return "checkbox";
+  return "text";
+}
+function detectColumnType(values) {
+  var filled = values.map(pyStrip).filter(function (v) {
+    return v !== "";
+  });
+  if (!filled.length) return "blank";
+  var shapes = {};
+  filled.forEach(function (value) {
+    var shape = valueShape(value);
+    shapes[shape] = (shapes[shape] || 0) + 1;
+  });
+  var kinds = ["email", "url", "attachment", "date",
+               "number", "checkbox"];
+  for (var i = 0; i < kinds.length; i++) {
+    var count = shapes[kinds[i]] || 0;
+    if (count * 2 >= filled.length && count >= 1) {
+      if (kinds[i] === "checkbox" && filled.length < 3)
+        continue;
+      return kinds[i];
+    }
+  }
+  var distinct = new Set(filled);
+  var longest = Math.max.apply(null, filled.map(cpLen));
+  if (distinct.size <= SELECT_MAX_DISTINCT &&
+      distinct.size <= SELECT_MAX_SHARE * filled.length &&
+      longest <= SELECT_MAX_LENGTH && filled.length >= 4)
+    return "select";
+  return "text";
+}
+function defaultOpts() {
+  return { primary: null, blank_warn: DEFAULT_BLANK_WARN,
+           long_text: DEFAULT_LONG_TEXT,
+           max_examples: DEFAULT_MAX_EXAMPLES,
+           verbose: false };
+}
+function parseCsvText(text, opts) {
+  var findings = [], records = [];
+  var rawText = text === undefined || text === null
+    ? "" : String(text);
+  if (rawText.charCodeAt(0) === 0xFEFF)
+    rawText = rawText.slice(1);
+  var rows = parseCsvRows(rawText);
+  if (!rows.length)
+    throw UsageError("<text> is empty, no header row found");
+  var header = rows[0].map(function (name) {
+    return pyStrip(name).replace(/^\ufeff+/, "");
+  });
+  if (!header.length ||
+      header.every(function (name) { return !name; }))
+    throw UsageError(
+      "<text> has no header row, so it does not look " +
+      "like an Airtable table export");
+  var primaryIndex = 0;
+  if (opts.primary) {
+    var wanted = normalizeHeader(opts.primary);
+    var matches = [];
+    header.forEach(function (name, index) {
+      if (normalizeHeader(name) === wanted)
+        matches.push(index);
+    });
+    if (!matches.length)
+      throw UsageError(
+        "<text> has no column named " +
+        pyRepr(String(opts.primary)) +
+        " for --primary (columns are: " +
+        header.map(function (name) {
+          return name || "(blank)";
+        }).join(", ") + ")");
+    primaryIndex = matches[0];
+  }
+  var seenHeaders = new Map();
+  header.forEach(function (name, index) {
+    if (!name) {
+      findings.push({ record: "base",
+        code: "blank-column-name", severity: "warning",
+        message: "column " + (index + 1) +
+          " has a blank name, so imports and scripts " +
+          "cannot address it by name", line: null });
+      return;
+    }
+    var key = normalizeHeader(name);
+    if (seenHeaders.has(key)) {
+      findings.push({ record: "base",
+        code: "duplicate-column-name", severity: "error",
+        message: "column name " + pyRepr(name) +
+          " appears more than once (columns " +
+          (seenHeaders.get(key) + 1) + " and " +
+          (index + 1) + "), so imports mapping by name " +
+          "will silently pick one", line: null });
+    } else seenHeaders.set(key, index);
+  });
+  for (var r = 1; r < rows.length; r++) {
+    var lineNumber = r + 1, row = rows[r];
+    if (!row.length) continue;
+    if (row.length !== header.length) {
+      findings.push({ record: "row " + lineNumber,
+        code: "malformed-row", severity: "error",
+        message: "row has " + row.length +
+          " fields but the header has " + header.length +
+          ", so the row was skipped", line: lineNumber });
+      continue;
+    }
+    var primary = pyStrip(row[primaryIndex]);
+    records.push({
+      label: primary || "row " + lineNumber,
+      primary: primary, primary_index: primaryIndex,
+      headers: header, values: row, line: lineNumber
+    });
+  }
+  return { records: records, findings: findings };
+}
+function columnValues(records, index) {
+  return records.map(function (record) {
+    return record.values[index];
+  });
+}
+function audit(records, asOf, opts) {
+  var findings = [];
+  if (!records.length) return findings;
+  var header = records[0].headers;
+  var primaryIndex = records[0].primary_index;
+  var primaryName = header[primaryIndex] || "primary field";
+  var types = header.map(function (name, index) {
+    return detectColumnType(columnValues(records, index));
+  });
+  var skipped = SKIPPED_BY_TYPE.filter(function (pair) {
+    return types.indexOf(pair[0]) < 0;
+  }).map(function (pair) { return pair[1]; });
+  records.forEach(function (record) {
+    record.column_types = types;
+    record.skipped_checks = skipped;
+  });
+  function add(record, code, severity, message) {
+    findings.push({ record: record.label, code: code,
+      severity: severity, message: message,
+      line: record.line });
+  }
+  function addBase(code, severity, message) {
+    findings.push({ record: "base", code: code,
+      severity: severity, message: message, line: null });
+  }
+  var firstPrimary = new Map();
+  records.forEach(function (record) {
+    var primary = record.primary;
+    if (!primary) {
+      if (record.values.every(function (v) {
+            return !pyStrip(v); }))
+        add(record, "empty-record", "warning",
+          "record is blank in every column, so it " +
+          "inflates counts and exports as a ghost row");
+      else
+        add(record, "blank-primary", "error",
+          "primary field " + pyRepr(primaryName) +
+          " is blank, so the record has no name in " +
+          "linked fields, search, or grouped views");
+      return;
+    }
+    if (PLACEHOLDER_PRIMARY.indexOf(
+          normalizeValue(primary)) >= 0)
+      add(record, "placeholder-primary", "warning",
+        "primary field value " + pyRepr(primary) +
+        " is a bare placeholder, so the record cannot " +
+        "be told apart from unfinished work");
+    if (LEADING_ZERO_RE.test(primary))
+      add(record, "primary-leading-zero", "warning",
+        "primary field value " + pyRepr(primary) +
+        " is a number with leading zeros stored as " +
+        "text, so a spreadsheet round trip will strip " +
+        "the zeros and break lookups");
+    var key = pySplitWs(primary.toLowerCase()).join(" ");
+    if (!firstPrimary.has(key)) firstPrimary.set(key, record);
+    else
+      add(record, "duplicate-primary", "error",
+        "primary field value " + pyRepr(primary) +
+        " duplicates row " + firstPrimary.get(key).line +
+        ", so linked records and lookups cannot tell " +
+        "the two records apart");
+  });
+  var firstRow = new Map();
+  records.forEach(function (record) {
+    var cells = record.values.map(pyStrip);
+    if (cells.every(function (v) { return !v; })) return;
+    var key = JSON.stringify(cells);
+    if (!firstRow.has(key)) firstRow.set(key, record);
+    else
+      add(record, "duplicate-row", "error",
+        "row is identical in every column to row " +
+        firstRow.get(key).line + ", so the record was " +
+        "imported or pasted twice");
+  });
+  records.forEach(function (record) {
+    var whitespaceColumns = [];
+    record.values.forEach(function (raw, index) {
+      var name = header[index] || "column " + (index + 1);
+      var value = pyStrip(raw);
+      if (raw !== value && value)
+        whitespaceColumns.push(name);
+      if (!value) return;
+      var kind = types[index];
+      if (kind === "email" && !isValidEmail(value)) {
+        add(record, "invalid-email", "error",
+          name + " value " + pyRepr(value) +
+          " is not a valid email address, so mail " +
+          "merges and notifications will bounce or " +
+          "skip this record");
+      } else if (kind === "url" && !isValidUrl(value)) {
+        add(record, "invalid-url", "error",
+          name + " value " + pyRepr(value) +
+          " is not a valid web address, so the link " +
+          "is broken for anyone who clicks it");
+      } else if (kind === "date") {
+        var parsed = parseTimestamp(value);
+        if (parsed === null)
+          add(record, "invalid-date", "error",
+            name + " value " + pyRepr(value) +
+            " is not a readable date, so date filters " +
+            "and calendars will skip this record");
+        else if (parsed.epochUs >
+                 asOf.epochUs +
+                 FAR_FUTURE_DAYS * 86400000000)
+          add(record, "far-future-date", "warning",
+            name + " date " + isoDay(parsed) +
+            " is more than " +
+            Math.floor(FAR_FUTURE_DAYS / 365) +
+            " years after the audit date, which is " +
+            "almost always a mistyped year");
+        else if (parsed.y < FAR_PAST_YEAR)
+          add(record, "far-past-date", "warning",
+            name + " date " + isoDay(parsed) +
+            " is before " + FAR_PAST_YEAR +
+            ", which is almost always a mistyped year");
+      } else if (kind === "number") {
+        if (isFormattedNumber(value))
+          add(record, "formatted-number", "warning",
+            name + " value " + pyRepr(value) +
+            " is a number wearing text formatting " +
+            "(currency symbol, thousands commas, or " +
+            "percent), so rollups and sorts treat it " +
+            "as text");
+        else if (!isPlainNumber(value))
+          add(record, "text-in-numeric", "error",
+            name + " value " + pyRepr(value) +
+            " is text in a numeric column, so sums, " +
+            "averages, and rollups will skip or " +
+            "misread this record");
+      } else if (kind === "attachment") {
+        var urls = attachmentUrls(value);
+        for (var u = 0; u < urls.length; u++) {
+          if (signedUrlExpired(urls[u], asOf)) {
+            add(record, "expired-attachment-url", "warning",
+              name + " attachment link is a signed URL, " +
+              "and signed Airtable links expire shortly " +
+              "after export, so the stored link is dead; " +
+              "keep the file, not the link");
+            break;
+          }
+        }
+      }
+      if (cpLen(value) > opts.long_text)
+        add(record, "very-long-text", "warning",
+          name + " cell holds " + cpLen(value) +
+          " characters, over the " + opts.long_text +
+          " character limit, which usually means a " +
+          "pasted document or email thread landed in " +
+          "one record");
+    });
+    if (whitespaceColumns.length)
+      add(record, "whitespace-value", "warning",
+        "value in " + whitespaceColumns.map(pyRepr).join(", ") +
+        " has leading or trailing whitespace, so " +
+        "exact-match filters and lookups miss this record");
+  });
+  var total = records.length;
+  header.forEach(function (name, index) {
+    var label = name || "column " + (index + 1);
+    var values = columnValues(records, index);
+    var filled = values.map(pyStrip).filter(function (v) {
+      return v !== "";
+    });
+    var blank = total - filled.length;
+    if (!filled.length) {
+      addBase("blank-column", "warning",
+        "column " + pyRepr(label) +
+        " is blank in every record, so it is either " +
+        "dead schema or a field nobody fills in");
+      return;
+    }
+    var blankShare = 100.0 * blank / total;
+    if (blank && blankShare >= opts.blank_warn &&
+        index !== primaryIndex)
+      addBase("high-blank-rate", "warning",
+        "column " + pyRepr(label) + " is blank in " +
+        blank + " of " + total + " records (" +
+        pyRoundInt(blankShare) + "%, at or over the " +
+        opts.blank_warn + "% limit), so reports built " +
+        "on it describe a minority of the base");
+    var distinct = new Map();
+    filled.forEach(function (value) {
+      distinct.set(value, (distinct.get(value) || 0) + 1);
+    });
+    if (distinct.size === 1 && filled.length >= 3)
+      addBase("single-value-column", "warning",
+        "column " + pyRepr(label) +
+        " holds the single value " + pyRepr(filled[0]) +
+        " in all " + filled.length +
+        " filled records, so it separates nothing and " +
+        "may be a stuck default");
+    var kind = types[index];
+    if (kind === "date") {
+      var families = new Map();
+      filled.forEach(function (value) {
+        if (parseTimestamp(value) !== null) {
+          var family = dateFormatFamily(value);
+          families.set(family,
+            (families.get(family) || 0) + 1);
+        }
+      });
+      if (families.size > 1) {
+        var items = Array.from(families.entries())
+          .sort(function (a, b) {
+            return cmpPyStr(a[0], b[0]) ||
+              (a[1] - b[1]);
+          });
+        addBase("mixed-date-formats", "warning",
+          "column " + pyRepr(label) +
+          " mixes date formats (" +
+          items.map(function (item) {
+            return item[0] + " x" + item[1];
+          }).join(", ") +
+          "), so the column was filled from more than " +
+          "one source and text sorts misorder it");
+      }
+    }
+    if (kind === "checkbox") {
+      var forms = new Set();
+      filled.forEach(function (value) {
+        var lowered = value.toLowerCase();
+        if (lowered === "checked" || lowered === "unchecked")
+          forms.add("checked/unchecked");
+        else if (lowered === "true" || lowered === "false")
+          forms.add("true/false");
+        else if (lowered === "1" || lowered === "0")
+          forms.add("1/0");
+        else if (["yes", "no", "y", "n", "x"]
+                   .indexOf(lowered) >= 0)
+          forms.add("yes/no");
+      });
+      if (forms.size > 1)
+        addBase("mixed-checkbox-values", "warning",
+          "column " + pyRepr(label) +
+          " mixes checkbox spellings (" +
+          Array.from(forms).sort(cmpPyStr).join(", ") +
+          "), so filters written for one spelling " +
+          "miss the others");
+    }
+    if (kind === "select") {
+      var byLower = new Map();
+      distinct.forEach(function (count, value) {
+        var key = value.toLowerCase();
+        if (!byLower.has(key)) byLower.set(key, new Set());
+        byLower.get(key).add(value);
+      });
+      Array.from(byLower.keys()).sort(cmpPyStr)
+        .forEach(function (key) {
+          var variants = Array.from(byLower.get(key))
+            .sort(cmpPyStr);
+          if (variants.length > 1)
+            addBase("select-case-variants", "warning",
+              "column " + pyRepr(label) + " holds " +
+              variants.map(pyRepr).join(" and ") +
+              ", select values that differ only by " +
+              "case, so grouped views split one option " +
+              "into several");
+        });
+      var byFolded = new Map();
+      distinct.forEach(function (count, value) {
+        var key = normalizeValue(value);
+        if (!byFolded.has(key)) byFolded.set(key, new Set());
+        byFolded.get(key).add(value);
+      });
+      Array.from(byFolded.keys()).sort(cmpPyStr)
+        .forEach(function (key) {
+          var variants = Array.from(byFolded.get(key))
+            .sort(cmpPyStr);
+          var lowered = new Set(variants.map(function (v) {
+            return v.toLowerCase();
+          }));
+          if (variants.length > 1 && lowered.size > 1)
+            addBase("select-near-duplicates", "warning",
+              "column " + pyRepr(label) + " holds " +
+              variants.map(pyRepr).join(" and ") +
+              ", select values that differ only by " +
+              "whitespace or punctuation, so grouped " +
+              "views split one option into several");
+        });
+    }
+  });
+  return findings;
+}
+function riskLevel(score) {
+  if (score >= 20) return "HIGH";
+  if (score >= 6) return "MEDIUM";
+  return "LOW";
+}
+function summarize(records, findings) {
+  var errors = findings.filter(function (f) {
+    return f.severity === "error";
+  });
+  var warnings = findings.filter(function (f) {
+    return f.severity === "warning";
+  });
+  var byLine = new Map();
+  findings.forEach(function (item) {
+    if (item.line === null || item.line === undefined) return;
+    if (!byLine.has(item.line)) byLine.set(item.line, [0, 0]);
+    if (item.severity === "error") byLine.get(item.line)[0]++;
+    else byLine.get(item.line)[1]++;
+  });
+  var perRecord = records.map(function (record) {
+    var counts = byLine.get(record.line) || [0, 0];
+    var score = 10 * counts[0] + 3 * counts[1];
+    return { record: record.label, errors: counts[0],
+             warnings: counts[1], score: score,
+             risk: riskLevel(score) };
+  });
+  perRecord.sort(function (a, b) {
+    return (b.score - a.score) || cmpPyStr(a.record, b.record);
+  });
+  var header = records.length ? records[0].headers : [];
+  var primaryIndex = records.length
+    ? records[0].primary_index : 0;
+  var types = records.length
+    ? records[0].column_types : null;
+  if (!types)
+    types = header.map(function (name, index) {
+      return detectColumnType(columnValues(records, index));
+    });
+  var perColumn = header.map(function (name, index) {
+    var values = columnValues(records, index);
+    var filled = values.map(pyStrip).filter(function (v) {
+      return v !== "";
+    });
+    var blank = values.length - filled.length;
+    return {
+      column: name || "column " + (index + 1),
+      type: types[index],
+      primary: index === primaryIndex,
+      filled: filled.length, blank: blank,
+      blank_percent: values.length
+        ? pyRoundInt(100.0 * blank / values.length) : 0,
+      distinct: new Set(filled).size
+    };
+  });
+  function countCode(code) {
+    return findings.filter(function (f) {
+      return f.code === code;
+    }).length;
+  }
+  var skipped = records.length
+    ? records[0].skipped_checks : [];
+  var denom = Math.max(records.length, 1);
+  var health = Math.max(0, 100 - Math.floor(
+    (100 * errors.length + 20 * warnings.length) / denom));
+  var byCodeCounts = new Map();
+  findings.forEach(function (item) {
+    byCodeCounts.set(item.code,
+      (byCodeCounts.get(item.code) || 0) + 1);
+  });
+  var byCode = new Map(Array.from(byCodeCounts.entries())
+    .sort(function (a, b) {
+      return (b[1] - a[1]) || cmpPyStr(a[0], b[0]);
+    }));
+  return {
+    records: records.length,
+    columns: header.length,
+    primary_column: header.length
+      ? header[primaryIndex] : "",
+    findings: findings.length,
+    errors: errors.length,
+    warnings: warnings.length,
+    health_score: health,
+    duplicate_primary: countCode("duplicate-primary"),
+    blank_primary: countCode("blank-primary"),
+    duplicate_rows: countCode("duplicate-row"),
+    invalid_emails: countCode("invalid-email"),
+    invalid_urls: countCode("invalid-url"),
+    invalid_dates: countCode("invalid-date"),
+    text_in_numeric: countCode("text-in-numeric"),
+    blank_columns: countCode("blank-column"),
+    skipped_checks: skipped,
+    findings_by_code: byCode,
+    per_column: perColumn,
+    per_record: perRecord
+  };
+}
+function renderText(summary, findings, opts, asOf) {
+  var lines = [];
+  lines.push("airtable-base-doctor " + VERSION);
+  lines.push("Records: " + summary.records +
+    "  Columns: " + summary.columns +
+    "  Primary field: " +
+    (summary.primary_column || "-"));
+  lines.push("Audit date: " + fmtDayTime(asOf) +
+    "  Blank warning at: " + opts.blank_warn +
+    "%  Long text over: " + opts.long_text + " chars");
+  lines.push("Health score: " + summary.health_score + "/100");
+  lines.push("Errors: " + summary.errors +
+    "  Warnings: " + summary.warnings);
+  lines.push("Duplicate primary: " +
+    summary.duplicate_primary + "  Blank primary: " +
+    summary.blank_primary + "  Duplicate rows: " +
+    summary.duplicate_rows);
+  lines.push("Invalid emails: " + summary.invalid_emails +
+    "  Invalid URLs: " + summary.invalid_urls +
+    "  Invalid dates: " + summary.invalid_dates +
+    "  Text in numeric: " + summary.text_in_numeric);
+  if (summary.skipped_checks.length)
+    lines.push("Skipped checks (no matching column): " +
+      summary.skipped_checks.join("; "));
+  if (summary.per_column.length) {
+    lines.push("");
+    lines.push("Columns:");
+    lines.push(padRightCp("column", 24) + " " +
+      padRightCp("type", 11) + " " +
+      padLeftCp("filled", 7) + " " +
+      padLeftCp("blank", 6) + " " +
+      padLeftCp("blank %", 9) + " " +
+      padLeftCp("distinct", 9));
+    summary.per_column.forEach(function (entry) {
+      var name = entry.column;
+      if (entry.primary) name += " *";
+      lines.push(padRightCp(cpSlice(name, 24), 24) + " " +
+        padRightCp(entry.type, 11) + " " +
+        padLeftCp(String(entry.filled), 7) + " " +
+        padLeftCp(String(entry.blank), 6) + " " +
+        padLeftCp(String(entry.blank_percent), 8) + "% " +
+        padLeftCp(String(entry.distinct), 9));
+    });
+    lines.push("(* = primary field)");
+  }
+  lines.push("");
+  lines.push("Per-record health table (riskiest first):");
+  lines.push(padRightCp("record", 32) + " " +
+    padLeftCp("errors", 6) + " " +
+    padLeftCp("warnings", 8) + " " +
+    padLeftCp("score", 5) + " " +
+    padRightCp("risk", 6));
+  summary.per_record.forEach(function (entry) {
+    lines.push(padRightCp(cpSlice(entry.record, 32), 32) +
+      " " + padLeftCp(String(entry.errors), 6) + " " +
+      padLeftCp(String(entry.warnings), 8) + " " +
+      padLeftCp(String(entry.score), 5) + " " +
+      padRightCp(entry.risk, 6));
+  });
+  if (findings.length) {
+    lines.push("");
+    lines.push("Findings by code:");
+    summary.findings_by_code.forEach(function (count, code) {
+      lines.push("  " + code + " x" + count);
+    });
+    lines.push("");
+    lines.push("Findings:");
+    var grouped = new Map();
+    findings.forEach(function (item) {
+      var key = item.severity + "\x00" + item.code;
+      if (!grouped.has(key))
+        grouped.set(key, { severity: item.severity,
+                           code: item.code, items: [] });
+      grouped.get(key).items.push(item);
+    });
+    var groups = Array.from(grouped.values())
+      .sort(function (a, b) {
+        var sev = (a.severity === "error" ? 0 : 1) -
+                  (b.severity === "error" ? 0 : 1);
+        return sev || (b.items.length - a.items.length) ||
+          cmpPyStr(a.code, b.code);
+      });
+    groups.forEach(function (group) {
+      lines.push("[" + group.severity.toUpperCase() + "] " +
+        group.code + " x" + group.items.length);
+      var shown = opts.verbose ? group.items
+        : group.items.slice(0,
+            opts.max_examples > 9007199254740991
+              ? group.items.length
+              : Number(opts.max_examples));
+      shown.forEach(function (item) {
+        lines.push("  " + item.record + ": " + item.message);
+      });
+      if (group.items.length > shown.length)
+        lines.push("  ... and " +
+          (group.items.length - shown.length) +
+          " more (use --verbose)");
+    });
+  } else {
+    lines.push("");
+    lines.push("No findings. This export is clean.");
+  }
+  return lines.join("\n") + "\n";
+}
+function renderJson(summary, findings, asOf) {
+  var report = {
+    tool: "airtable-base-doctor", version: VERSION,
+    as_of: isoDay(asOf) + "T" + pad2(asOf.h) + ":" +
+      pad2(asOf.mi) + ":" + pad2(asOf.s),
+    summary: summary,
+    findings: findings.map(function (item) {
+      return { record: item.record, code: item.code,
+               severity: item.severity,
+               message: item.message };
+    })
+  };
+  return pyJson(report, 0) + "\n";
+}
+function csvField(value) {
+  var text = String(value);
+  if (/[",\r\n]/.test(text))
+    return '"' + text.replace(/"/g, '""') + '"';
+  return text;
+}
+function renderCsv(findings) {
+  var lines = [["record", "code", "severity", "message"]
+    .map(csvField).join(",")];
+  findings.forEach(function (f) {
+    lines.push([f.record, f.code, f.severity, f.message]
+      .map(csvField).join(","));
+  });
+  return lines.join("\n") + "\n";
+}
+function pickOption(options, names) {
+  for (var i = 0; i < names.length; i++) {
+    if (options[names[i]] !== undefined)
+      return options[names[i]];
+  }
+  return undefined;
+}
+function parsePyInt(value) {
+  var t = asciiDigits(pyStrip(String(value)));
+  if (!/^[+-]?\d(?:_?\d)*$/.test(t)) return null;
+  if (t.replace(/[^0-9]/g, "").length > 4300) return null;
+  return BigInt(t.replace(/_/g, ""));
+}
+function intOption(value, flag, defaultValue) {
+  if (value === undefined || value === null || value === "")
+    return defaultValue;
+  if (typeof value === "number" && Number.isInteger(value))
+    return value;
+  if (typeof value === "bigint") return value;
+  var n = parsePyInt(value);
+  if (n === null)
+    throw new Error("argument " + flag +
+      ": invalid int value: " + pyRepr(String(value)));
+  return n > 9007199254740991n ||
+         n < -9007199254740991n ? n : Number(n);
+}
+function buildRun(inputText, options) {
+  var format = options.format || "text";
+  if (["text", "json", "csv"].indexOf(format) < 0)
+    throw new Error("argument --format: invalid choice: " +
+      pyRepr(String(format)) +
+      " (choose from 'text', 'json', 'csv')");
+  if (options.json) format = "json";
+  var failOn = pickOption(options, ["failOn", "fail_on"]);
+  if (failOn !== undefined && failOn !== null &&
+      failOn !== "" &&
+      ["error", "warning", "never"].indexOf(failOn) < 0)
+    throw new Error("argument --fail-on: invalid choice: " +
+      pyRepr(String(failOn)) +
+      " (choose from 'error', 'warning', 'never')");
+  var primary = pickOption(options, ["primary"]);
+  var opts = {
+    primary: primary === undefined || primary === null ||
+             primary === "" ? null : String(primary),
+    blank_warn: intOption(
+      pickOption(options, ["blankWarn", "blank_warn"]),
+      "--blank-warn", DEFAULT_BLANK_WARN),
+    long_text: intOption(
+      pickOption(options, ["longText", "long_text"]),
+      "--long-text", DEFAULT_LONG_TEXT),
+    max_examples: intOption(
+      pickOption(options, ["maxExamples", "max_examples"]),
+      "--max-examples", DEFAULT_MAX_EXAMPLES),
+    verbose: !!options.verbose
+  };
+  if (opts.max_examples < 0)
+    throw UsageError("--max-examples must be at least 0");
+  if (opts.long_text < 0)
+    throw UsageError("--long-text must be at least 0");
+  if (!(opts.blank_warn >= 0 && opts.blank_warn <= 100))
+    throw UsageError(
+      "--blank-warn must be between 0 and 100");
+  var asOfRaw = pickOption(options, ["asOf", "as_of"]);
+  var asOf;
+  if (asOfRaw === undefined || asOfRaw === null ||
+      asOfRaw === "") {
+    var now = new Date();
+    asOf = makeDateTime(now.getUTCFullYear(),
+      now.getUTCMonth() + 1, now.getUTCDate(),
+      now.getUTCHours(), now.getUTCMinutes(),
+      now.getUTCSeconds(),
+      now.getUTCMilliseconds() * 1000, 0);
+  } else {
+    asOf = parseTimestamp(String(asOfRaw));
+    if (asOf === null)
+      throw UsageError("--as-of " +
+        pyRepr(String(asOfRaw)) +
+        " is not a readable date");
+  }
+  var parsed = parseCsvText(inputText, opts);
+  var findings = parsed.findings.concat(
+    audit(parsed.records, asOf, opts));
+  var summary = summarize(parsed.records, findings);
+  return { format: format, findings: findings,
+           summary: summary, opts: opts, asOf: asOf };
+}
+// window.runTool(inputText, options): inputText is the
+// Airtable table CSV export. Options mirror the CLI
+// flags: primary, blankWarn, longText, format ("text",
+// "json" or "csv"), json, check, strict, failOn, asOf,
+// verbose and maxExamples. Snake case spellings of the
+// option names are accepted too. check, strict and
+// failOn only set the CLI exit code, so they never
+// change the printed report. Fatal errors return a
+// string starting with "ERROR: ".
+window.runTool = function (inputText, options) {
+  options = options || {};
+  try {
+    var run = buildRun(inputText, options);
+    if (run.format === "json")
+      return renderJson(run.summary, run.findings, run.asOf);
+    if (run.format === "csv") return renderCsv(run.findings);
+    return renderText(run.summary, run.findings, run.opts,
+                      run.asOf);
+  } catch (e) {
+    return "ERROR: " + e.message + "\n";
+  }
+};
+
+</script>
+<script>
+var SAMPLE = "Project,Status,Owner Email,Website,Due Date,Budget,Priority,Notes,Legacy Code,Attachment,Reviewed,Source\nApollo Website,In Progress,owner1@example.com,https://example.com/p1,2027-01-01,3000,High,Notes for Apollo Website.,,,unchecked,Import\nBeacon App,done,owner2@example.com,https://example.com/p2,2027-01-02,3450,Medium,Notes for Beacon App.,,,checked,Import\nComet Branding,DONE,owner3@example.com,https://example.com/p3,2027-01-03,3900,Low,Notes for Comet Branding.,,,unchecked,Import\nDelta Migration,In-Progress,owner4@example.com,https://example.com/p4,2027-01-04,4350,High,Notes for Delta Migration.,,,checked,Import\nEmber Newsletter,In Progress,not-an-email,https://example.com/p5,2027-01-05,4800,Medium,Notes for Ember Newsletter.,,,unchecked,Import\nFalcon Launch,To Do,falcon@example,https://example.com/p6,2027-01-06,5250,Low,Notes for Falcon Launch.,,,checked,Import\nGarnet Audit,In Review,owner7@example.com,htp://example.com/garnet,2027-01-07,5700,High,Notes for Garnet Audit.,,,unchecked,Import\nHarbor Support,Done,owner8@example.com,www.harbor,2027-01-08,6150,Medium,Notes for Harbor Support.,,,checked,Import\nIris Release,In Progress,owner9@example.com,https://example.com/p9,2026-13-45,6600,Low,Notes for Iris Release.,,,unchecked,Import\nJuniper Research,To Do,owner10@example.com,https://example.com/p10,next Friday,7050,High,Notes for Juniper Research.,,,checked,Import\nKite Onboarding,In Review,owner11@example.com,https://example.com/p11,12/01/2027,7500,Medium,Notes for Kite Onboarding.,,,unchecked,Import\nLumen Pricing,Done,owner12@example.com,https://example.com/p12,2046-01-05,7950,Low,Notes for Lumen Pricing.,,,checked,Import\nMango Portal,In Progress,owner13@example.com,https://example.com/p13,1901-03-04,8400,High,Notes for Mango Portal.,,,unchecked,Import\nNimbus Docs,To Do,owner14@example.com,https://example.com/p14,2027-01-14,\"$9,750\",Medium,Notes for Nimbus Docs.,,,checked,Import\nOnyx Billing,In Review,owner15@example.com,https://example.com/p15,2027-01-15,about 8000,Low,Notes for Onyx Billing.,,,unchecked,Import\nPioneer CRM,Done,owner16@example.com,https://example.com/p16,2027-01-16,TBD,High,Notes for Pioneer CRM.,,,checked,Import\n  Quartz Mobile,In Progress,owner17@example.com,https://example.com/p17,2027-01-17,10200,Medium,Notes for Quartz Mobile.,,,unchecked,Import\nRiver Analytics,To Do,owner18@example.com,https://example.com/p18,2027-01-18,10650,Low,Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. Kickoff notes. ,,,checked,Import\nSummit Support,In Review,owner19@example.com,https://example.com/p19,2027-01-19,11100,High,Notes for Summit Support.,,brief.pdf (https://dl.airtable.com/.attachments/abc123/brief.pdf),unchecked,Import\nTundra Store,Done,owner20@example.com,https://example.com/p20,2027-01-20,11550,Medium,Notes for Tundra Store.,,photo.jpg (https://example.com/photo.jpg?X-Amz-Signature=deadbeef&Expires=1700000000),checked,Import\nUmbra Security,In Progress,owner21@example.com,https://example.com/p21,2027-01-21,12000,Low,Notes for Umbra Security.,,,true,Import\nVelvet Studio,To Do,owner22@example.com,https://example.com/p22,2027-01-22,12450,high,Notes for Velvet Studio.,,,checked,Import\nWillow HR,In Review,owner23@example.com,https://example.com/p23,2027-01-23,12900,High ,Notes for Willow HR.,,,unchecked,Import\nXenon API,Done,owner24@example.com,https://example.com/p24,2027-01-24,13350,Low,Notes for Xenon API.,,,checked,Import\nAtlas Mapping,In Progress,owner25@example.com,https://example.com/p25,2027-01-25,13800,High,Notes for Atlas Mapping.,,,unchecked,Import\nBirch Commerce,To Do,owner26@example.com,https://example.com/p26,2027-01-26,14250,Medium,Notes for Birch Commerce.,,,checked,Import\nApollo Website,To Do,dup@example.com,https://example.com/dup,2027-02-01,5000,Low,Duplicate primary record.,,,checked,Import\n,To Do,blank@example.com,https://example.com/blank,2027-02-02,5100,Low,Blank primary record.,,,unchecked,Import\n00123,To Do,zero@example.com,https://example.com/zero,2027-02-03,5200,Medium,Leading zero primary.,,,checked,Import\nUntitled,To Do,untitled@example.com,https://example.com/untitled,2027-02-04,5300,Low,Placeholder primary.,,,unchecked,Import\nApollo Website,In Progress,owner1@example.com,https://example.com/p1,2027-01-01,3000,High,Notes for Apollo Website.,,,unchecked,Import\n,,,,,,,,,,,\nBroken Row,To Do,only-three-fields\n";
+var inputEl = document.getElementById("input");
+var outEl = document.getElementById("out");
+var primaryEl = document.getElementById("opt-primary");
+var formatEl = document.getElementById("opt-format");
+var asOfEl = document.getElementById("opt-as-of");
+var blankWarnEl = document.getElementById("opt-blank-warn");
+var longTextEl = document.getElementById("opt-long-text");
+var failOnEl = document.getElementById("opt-fail-on");
+var maxEl = document.getElementById("opt-max");
+var jsonEl = document.getElementById("opt-json");
+var checkEl = document.getElementById("opt-check");
+var strictEl = document.getElementById("opt-strict");
+var verboseEl = document.getElementById("opt-verbose");
+var lastReport = "";
+function loadFile(f, thenRun) {
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    inputEl.value = String(reader.result || "");
+    if (thenRun) runNow();
+  };
+  reader.readAsText(f);
+}
+document.getElementById("file").addEventListener("change", function (ev) {
+  loadFile(ev.target.files && ev.target.files[0], false);
+});
+inputEl.addEventListener("dragover", function (ev) {
+  ev.preventDefault();
+});
+inputEl.addEventListener("drop", function (ev) {
+  ev.preventDefault();
+  var files = ev.dataTransfer && ev.dataTransfer.files;
+  if (files && files.length) loadFile(files[0], true);
+  else if (ev.dataTransfer) {
+    var text = ev.dataTransfer.getData("text/plain");
+    if (text) { inputEl.value = text; runNow(); }
+  }
+});
+function currentOptions() {
+  return {
+    primary: primaryEl.value === "" ? undefined : primaryEl.value,
+    format: formatEl.value,
+    asOf: asOfEl.value === "" ? undefined : asOfEl.value,
+    blankWarn: blankWarnEl.value,
+    longText: longTextEl.value,
+    failOn: failOnEl.value,
+    maxExamples: maxEl.value,
+    json: jsonEl.checked,
+    check: checkEl.checked,
+    strict: strictEl.checked,
+    verbose: verboseEl.checked
+  };
+}
+function runNow() {
+  try {
+    lastReport = window.runTool(inputEl.value, currentOptions());
+    outEl.textContent = lastReport;
+  } catch (e) {
+    lastReport = "ERROR: " + e.message + "\n";
+    outEl.textContent = lastReport;
+  }
+}
+function loadSample() {
+  inputEl.value = SAMPLE;
+  primaryEl.value = "";
+  formatEl.value = "text";
+  asOfEl.value = "2026-12-26";
+  blankWarnEl.value = "50";
+  longTextEl.value = "1000";
+  failOnEl.value = "error";
+  maxEl.value = "5";
+  jsonEl.checked = false;
+  checkEl.checked = false;
+  strictEl.checked = false;
+  verboseEl.checked = false;
+}
+function downloadText(text, name) {
+  var blob = new Blob([text], { type: "text/plain" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+document.getElementById("sample").addEventListener("click", function () {
+  loadSample();
+  runNow();
+});
+document.getElementById("run").addEventListener("click", runNow);
+document.getElementById("download").addEventListener("click", function () {
+  var text = lastReport || outEl.textContent;
+  var isJson = jsonEl.checked || formatEl.value === "json";
+  downloadText(text, isJson
+    ? "airtable-base-report.json"
+    : (formatEl.value === "csv" ? "airtable-base-report.csv"
+                                : "airtable-base-report.txt"));
+});
+loadSample();
+runNow();
+</script>
+</body>
+</html>
