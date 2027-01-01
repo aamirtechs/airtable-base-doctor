@@ -246,6 +246,11 @@ Errors:
 
 Warnings:
 
+* `near-duplicate-primary`: names such as `Apollo Website`
+  and `Apollo-Website` match after removing everything
+  except letters and digits. A repeat that differs only
+  in case or collapsed whitespace still gets just the
+  `duplicate-primary` error.
 * `select-case-variants`: select values such as
   `Done` and `done` that differ only by case, so
   grouped views split one option into several.
@@ -322,7 +327,7 @@ The health score is 100 minus (100 times errors plus
 python3 -m unittest discover -s tests
 ```
 
-172 tests, standard library only.
+176 tests, standard library only.
 
 ## License
 

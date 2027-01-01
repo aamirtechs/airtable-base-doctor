@@ -928,6 +928,7 @@ function audit(records, asOf, opts) {
       severity: severity, message: message, line: null });
   }
   var firstPrimary = new Map();
+  var firstFolded = new Map();
   records.forEach(function (record) {
     var primary = record.primary;
     if (!primary) {
@@ -943,8 +944,8 @@ function audit(records, asOf, opts) {
           "linked fields, search, or grouped views");
       return;
     }
-    if (PLACEHOLDER_PRIMARY.indexOf(
-          normalizeValue(primary)) >= 0)
+    var folded = normalizeValue(primary);
+    if (PLACEHOLDER_PRIMARY.indexOf(folded) >= 0)
       add(record, "placeholder-primary", "warning",
         "primary field value " + pyRepr(primary) +
         " is a bare placeholder, so the record cannot " +
@@ -956,13 +957,23 @@ function audit(records, asOf, opts) {
         "text, so a spreadsheet round trip will strip " +
         "the zeros and break lookups");
     var key = pySplitWs(primary.toLowerCase()).join(" ");
-    if (!firstPrimary.has(key)) firstPrimary.set(key, record);
-    else
+    if (firstPrimary.has(key)) {
       add(record, "duplicate-primary", "error",
         "primary field value " + pyRepr(primary) +
         " duplicates row " + firstPrimary.get(key).line +
         ", so linked records and lookups cannot tell " +
         "the two records apart");
+      return;
+    }
+    firstPrimary.set(key, record);
+    if (!folded) return;
+    var original = firstFolded.get(folded);
+    if (!original) firstFolded.set(folded, record);
+    else
+      add(record, "near-duplicate-primary", "warning",
+        "primary field value " + pyRepr(primary) + " matches " +
+        pyRepr(original.primary) + " on row " + original.line +
+        " when spaces and punctuation are ignored");
   });
   var firstRow = new Map();
   records.forEach(function (record) {
