@@ -402,6 +402,34 @@ class TestParsing(unittest.TestCase):
 
 
 class TestPrimaryChecks(unittest.TestCase):
+    def test_near_duplicate_primary_names_both_values(self):
+        _, findings = audit_rows(
+            ["Name"], [["Apollo Website"], ["Apollo-Website"]])
+        self.assertEqual(codes(findings), ["near-duplicate-primary"])
+        warning = findings[0]
+        self.assertEqual(warning.severity, "warning")
+        self.assertEqual(warning.line, 3)
+        self.assertIn("Apollo Website", warning.message)
+        self.assertIn("Apollo-Website", warning.message)
+
+    def test_exact_primary_not_also_near_duplicate(self):
+        _, findings = audit_rows(
+            ["Name"], [["Apollo Website"], ["apollo  website"]])
+        self.assertEqual(codes(findings), ["duplicate-primary"])
+
+    def test_near_duplicate_primary_skips_repeated_variant(self):
+        _, findings = audit_rows(
+            ["ID", "Name"], [["A", "Apollo Website"],
+                             ["B", "Apollo-Website"],
+                             ["C", "APOLLO-WEBSITE"]], primary="Name")
+        self.assertEqual(codes(findings).count("near-duplicate-primary"), 1)
+        self.assertEqual(codes(findings).count("duplicate-primary"), 1)
+
+    def test_distinct_words_and_punctuation_only_do_not_collide(self):
+        _, findings = audit_rows(
+            ["Name"], [["Apollo Website"], ["Apollo Web App"], ["!"], ["?"]])
+        self.assertNotIn("near-duplicate-primary", codes(findings))
+
     def test_duplicate_primary_error(self):
         _, findings = audit_rows(
             ["Name", "Status"],

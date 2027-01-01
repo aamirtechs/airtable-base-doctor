@@ -640,6 +640,7 @@ def audit(records, as_of, opts=None):
     # or duplicated one breaks linked records, search,
     # and every report grouped by it.
     first_primary = {}
+    first_folded = {}
     for record in records:
         primary = record["primary"]
         if not primary:
@@ -656,7 +657,8 @@ def audit(records, as_of, opts=None):
                     "search, or grouped views"
                     % primary_name)
             continue
-        if normalize_value(primary) in PLACEHOLDER_PRIMARY:
+        folded = normalize_value(primary)
+        if folded in PLACEHOLDER_PRIMARY:
             add(record, "placeholder-primary", "warning",
                 "primary field value %r is a bare "
                 "placeholder, so the record cannot be "
@@ -670,14 +672,24 @@ def audit(records, as_of, opts=None):
                 "zeros and break lookups" % primary)
         key = " ".join(primary.lower().split())
         original = first_primary.get(key)
-        if original is None:
-            first_primary[key] = record
-        else:
+        if original is not None:
             add(record, "duplicate-primary", "error",
                 "primary field value %r duplicates row %d, "
                 "so linked records and lookups cannot "
                 "tell the two records apart"
                 % (primary, original["line"]))
+            continue
+        first_primary[key] = record
+        if not folded:
+            continue
+        original = first_folded.get(folded)
+        if original is None:
+            first_folded[folded] = record
+        else:
+            add(record, "near-duplicate-primary", "warning",
+                "primary field value %r matches %r on row %d "
+                "when spaces and punctuation are ignored"
+                % (primary, original["primary"], original["line"]))
 
     # Duplicate full rows: every cell identical to an
     # earlier record, the classic double import.
